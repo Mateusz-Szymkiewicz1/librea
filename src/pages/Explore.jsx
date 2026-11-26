@@ -11,6 +11,8 @@ function Explore() {
   const [popular, setPopular] = useState([])
   const [newlyAdded, setNewlyAdded] = useState([])
   const [posts, setPosts] = useState([])
+  const [recommendations, setRecommendations] = useState([])
+  const [recommendationSource, setRecommendationSource] = useState('popular')
 
   const [sliderRef, slider] = useKeenSlider({
     slides: { perView: 1, spacing: 20 },
@@ -54,6 +56,21 @@ function Explore() {
     fetch("http://localhost:3000/new_books").then(res => res.json()).then(res => {
       setNewlyAdded([...res])
     })
+    fetch("http://localhost:3000/recommendations", {
+      credentials: 'include',
+    }).then(async response => {
+      const result = await response.json()
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to fetch book recommendations.")
+      }
+      if (!Array.isArray(result.books)) {
+        throw new Error("The book recommendations response was invalid.")
+      }
+      setRecommendations(result.books)
+      setRecommendationSource(result.source)
+    }).catch(error => {
+      console.error("Failed to fetch book recommendations:", error)
+    })
   }, [])
   return (
     <>
@@ -61,6 +78,23 @@ function Explore() {
       <>
           <div className="mx-5 mt-10">
           <h1 className="text-3xl"><i className="fa fa-binoculars mr-3 text-blue-500"></i>Explore</h1>
+          {recommendations.length > 0 &&
+            <>
+              <p className='text-slate-200 font-semibold text-2xl mt-16'>
+                {recommendationSource === 'neighbours' ? 'Recommended' : 'Popular and well-rated'}
+              </p>
+              <p className='text-slate-300 text-lg mt-2'>
+                {recommendationSource === 'neighbours'
+                  ? "Books we thought you might enjoy"
+                  : 'Well-rated, popular'}
+              </p>
+              <div className='flex flex-wrap gap-5 my-3 mb-20'>
+                {recommendations.map(book =>
+                  <BookCard book={book} key={book.id}></BookCard>
+                )}
+              </div>
+            </>
+          }
           {popular.length > 0 &&
             <>
               <p className='text-slate-200 font-semibold text-2xl mt-16'>Popular recently</p>
@@ -76,7 +110,8 @@ function Explore() {
           <div className='bg-neutral-700 p-5 shadow-lg'>
           <p className='text-slate-200 font-semibold text-2xl'>New blog posts</p>
           <p className='text-slate-300 text-lg mt-2'>Check what's been happening lately!</p>
-          <div ref={sliderRef} className="keen-slider my-3">
+          {posts.length > 0 &&
+            <div ref={sliderRef} className="keen-slider my-3">
                 {posts.map((el, i) => (
                   <NavLink to={"/post/"+el.id} className="shadow keen-slider__slide bg-neutral-600 p-3 hover:bg-neutral-500" key={el.id}>
                     <span className='text-lg text-slate-200'>{el.date.slice(0,10)}</span>
@@ -89,7 +124,8 @@ function Explore() {
                     }
                   </NavLink>
                 ))}
-              </div>
+            </div>
+          }
             <NavLink to="/posts" className='text-blue-500 text-lg mt-2'>See more posts</NavLink>
             </div>
               <div className="mx-5 mt-10">

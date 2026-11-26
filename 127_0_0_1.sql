@@ -383,7 +383,8 @@ CREATE TABLE `ratings` (
   `id` int(11) NOT NULL,
   `user` varchar(50) NOT NULL,
   `book` int(11) NOT NULL,
-  `rating` int(11) NOT NULL
+  `rating` int(11) NOT NULL,
+  `rated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -507,6 +508,17 @@ CREATE TABLE `users` (
   `prof` text NOT NULL,
   `admin` tinyint(1) NOT NULL,
   `private` tinyint(1) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Structure for table `neighbours`
+--
+
+CREATE TABLE `neighbours` (
+  `user_id` varchar(50) NOT NULL,
+  `neighbour_id` varchar(50) NOT NULL,
+  `computed_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `similarity_rate` decimal(10,6) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -673,6 +685,13 @@ ALTER TABLE `tags`
 --
 ALTER TABLE `users`
   ADD PRIMARY KEY (`login`) USING BTREE;
+
+--
+-- Indexes for table `neighbours`
+--
+ALTER TABLE `neighbours`
+  ADD PRIMARY KEY (`user_id`, `neighbour_id`),
+  ADD KEY `neighbour_id` (`neighbour_id`);
 
 --
 -- AUTO_INCREMENT for dumped tables
@@ -874,6 +893,13 @@ ALTER TABLE `reports`
 ALTER TABLE `reviews`
   ADD CONSTRAINT `reviews_ibfk_1` FOREIGN KEY (`user`) REFERENCES `users` (`login`) ON DELETE CASCADE ON UPDATE CASCADE,
   ADD CONSTRAINT `reviews_ibfk_2` FOREIGN KEY (`book`) REFERENCES `books` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `neighbours`
+--
+ALTER TABLE `neighbours`
+  ADD CONSTRAINT `neighbours_ibfk_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`login`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `neighbours_ibfk_neighbour` FOREIGN KEY (`neighbour_id`) REFERENCES `users` (`login`) ON DELETE CASCADE ON UPDATE CASCADE;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

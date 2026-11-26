@@ -4,12 +4,14 @@ const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
 
-const connection = mysql.createConnection({
+const connectionConfig = {
   host: 'localhost',
   user: 'root',
   password: '',
   database: 'librea'
-});
+};
+
+const connection = mysql.createConnection(connectionConfig);
 
 function queryAsync(connection, sql, params) {
   return new Promise((resolve, reject) => {
@@ -78,6 +80,7 @@ const blog_upload = multer({ storage: blog_storage, limits: { fieldSize: 50 * 10
 
 module.exports = {
   connection,
+  connectionConfig,
   queryAsync,
   like_notification,
   unlike_notification,

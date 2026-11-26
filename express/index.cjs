@@ -32,6 +32,7 @@ app.use(session({
 app.use(require('./routes/public.cjs'));
 app.use(require('./routes/auth.cjs'));
 app.use(require('./routes/content.cjs'));
+app.use(require('./routes/neighbours.cjs'));
 app.use(require('./routes/admin.cjs'));
 app.use(require('./routes/uploads.cjs'));
 

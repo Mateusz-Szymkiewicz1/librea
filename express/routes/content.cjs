@@ -2,28 +2,59 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { connection, like_notification, unlike_notification } = require('./shared.cjs');
+const { recomputeNeighbours } = require('../neighbourService.cjs');
 
 const router = express.Router();
 
 router.post('/rate', (req, res) => {
-  if (!req.session.user) return;
-  connection.query(`SELECT * FROM ratings WHERE user = '${req.session.user}' AND book = ?`, [req.body.book], (err, rows, fields) => {
-    if (rows && rows.length == 1) {
-      connection.query(`UPDATE ratings SET rating = ? WHERE user = '${req.session.user}' AND book = ?;`, [req.body.rating, req.body.book], (err, rows, fields) => {
-        res.json('done');
-      });
-    } else {
-      connection.query(`INSERT INTO ratings (user,book,rating) VALUES ('${req.session.user}',?,?);`, [req.body.book, req.body.rating], (err, rows, fields) => {
-        res.json('done');
-      });
+  if (!req.session.user) {
+    return res.status(401).json({ ratingSaved: false, error: 'Authentication required.' });
+  }
+  const user = req.session.user;
+  connection.query('SELECT id FROM ratings WHERE user = ? AND book = ?', [user, req.body.book], (err, rows) => {
+    if (err) {
+      console.error('Failed to check existing rating:', err);
+      return res.status(500).json({ ratingSaved: false, error: 'Failed to save rating.' });
     }
+
+    const sql = rows.length > 0
+      ? 'UPDATE ratings SET rating = ?, rated_at = CURRENT_TIMESTAMP WHERE user = ? AND book = ?'
+      : 'INSERT INTO ratings (rating, user, book, rated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)';
+    connection.query(sql, [req.body.rating, user, req.body.book], saveError => {
+      if (saveError) {
+        console.error('Failed to save rating:', saveError);
+        return res.status(500).json({ ratingSaved: false, error: 'Failed to save rating.' });
+      }
+
+      recomputeNeighbours(user).then(result => {
+        res.json({
+          ratingSaved: true,
+          neighboursRecomputed: true,
+          neighbourCount: result.neighbours.length
+        });
+      }).catch(computeError => {
+        console.error('Rating saved, but neighbour recomputation failed:', computeError);
+        res.status(500).json({
+          ratingSaved: true,
+          neighboursRecomputed: false,
+          error: 'Rating was saved, but neighbour recomputation failed.'
+        });
+      });
+    });
   });
 });
 
 router.post('/review', (req, res) => {
-  if (!req.session.user) return;
-  connection.query(`INSERT INTO reviews (user,book,text,spoiler) VALUES ('${req.session.user}',?,?,?);`, [req.body.book, req.body.text, req.body.spoiler], (err, rows, fields) => {
-    res.json('done');
+  if (!req.session.user) {
+    return res.status(401).json({ reviewSaved: false, error: 'Authentication required.' });
+  }
+  const user = req.session.user;
+  connection.query(`INSERT INTO reviews (user,book,text,spoiler) VALUES (?,?,?,?);`, [user, req.body.book, req.body.text, req.body.spoiler], (err) => {
+    if (err) {
+      console.error('Failed to save review:', err);
+      return res.status(500).json({ reviewSaved: false, error: 'Failed to save review.' });
+    }
+    res.json({ reviewSaved: true });
   });
 });
 

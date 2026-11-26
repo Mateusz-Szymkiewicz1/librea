@@ -7,7 +7,7 @@ function Pomodoro(props) {
   const [time, setTime] = useState(Date.now() + 1500)
   const [tab, setTab] = useState('pomodoro');
 
-  const renderer = ({ hours, minutes, seconds, completed }) => {
+  const renderer = ({ minutes, seconds }) => {
     if(minutes < 10){
       minutes = `0${minutes}`;
     }

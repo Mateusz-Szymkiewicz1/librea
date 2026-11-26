@@ -48,8 +48,17 @@ function Book(props) {
         rating: rate,
         book: book_id
       }),
-    }).then(res => res.json()).then(res => {
+    }).then(async response => {
+      const result = await response.json()
+      if(result.ratingSaved){
         setRefresh(!refresh)
+      }
+      if(!response.ok){
+        props.setToast({type:"error",text: result.error || "Failed to save rating."})
+      }
+    }).catch(error => {
+      console.error("Failed to save rating:", error)
+      props.setToast({type:"error",text:"Failed to save rating."})
     })
   }
   const like = (e) => {
@@ -125,13 +134,23 @@ function Book(props) {
           text: textarea,
           spoiler: spoiler
         }),
-      }).then(res => res.json()).then(res => {
+      }).then(async response => {
+        const result = await response.json()
+        if(result.reviewSaved){
           setTextarea("")
           setSpoiler(false)
           document.querySelector("textarea").value = ""
           document.querySelector("input[type=checkbox]").checked = false
           setRefresh(!refresh)
-          props.setToast({type:"msg",text:"Review published!"})
+        }
+        if(!response.ok){
+          props.setToast({type:"error",text: result.error || "Failed to publish review."})
+          return
+        }
+        props.setToast({type:"msg",text:"Review published!"})
+      }).catch(error => {
+        console.error("Failed to publish review:", error)
+        props.setToast({type:"error",text:"Failed to publish review."})
       })
     }
   }

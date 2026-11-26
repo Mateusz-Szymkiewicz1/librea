@@ -64,12 +64,27 @@ router.get('/book/:id', (req, res) => {
   });
 });
 
-router.get('/popular_books', (req, res) => {
-  connection.query(`SELECT books.*, COUNT(ratings.id) AS ilosc_ocen, IFNULL(SUM(ratings.rating), 0) AS suma_ocen FROM books LEFT JOIN ratings ON ratings.book = books.id GROUP BY books.id HAVING ilosc_ocen > 0 ORDER BY ilosc_ocen DESC LIMIT 10`, (err, rows, fields) => {
-    if (rows && rows.length > 0) {
-      res.send(rows);
-    }
-  });
+router.get('/popular_books', async (req, res) => {
+  try {
+    const rows = await queryAsync(
+      connection,
+      `SELECT books.*,
+              COUNT(ratings.id) AS ilosc_ocen,
+              IFNULL(SUM(ratings.rating), 0) AS suma_ocen
+       FROM books
+       LEFT JOIN ratings
+         ON ratings.book = books.id
+        AND ratings.rated_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MONTH)
+       GROUP BY books.id
+       HAVING ilosc_ocen > 0
+       ORDER BY ilosc_ocen DESC
+       LIMIT 10`
+    );
+    return res.json(rows);
+  } catch (error) {
+    console.error('Failed to fetch popular books:', error);
+    return res.status(500).json({ error: 'Failed to fetch popular books.' });
+  }
 });
 
 router.get('/new_books', (req, res) => {
