@@ -22,6 +22,19 @@ function queryAsync(connection, sql, params) {
   });
 }
 
+function requireAuthentication(req, res, feedback = {}) {
+  if (req.session && req.session.user) {
+    return true;
+  }
+
+  res.status(401).json({
+    error: 'Authentication required.',
+    message: 'Please sign in to continue.',
+    ...feedback
+  });
+  return false;
+}
+
 function like_notification(user_session, type, user, id) {
   if (user_session == user) return;
   let text = `${user_session} has liked your ${type}.`;
@@ -82,6 +95,7 @@ module.exports = {
   connection,
   connectionConfig,
   queryAsync,
+  requireAuthentication,
   like_notification,
   unlike_notification,
   saveBase64Images,

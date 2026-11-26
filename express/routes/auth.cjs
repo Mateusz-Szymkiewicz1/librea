@@ -1,11 +1,11 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { connection } = require('./shared.cjs');
+const { connection, requireAuthentication } = require('./shared.cjs');
 
 const router = express.Router();
 
 router.post('/change_login', (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   connection.query(`SELECT login FROM users WHERE users.login = ?`, [req.body.new_login], (err, rows, fields) => {
     if (rows.length == 0) {
       connection.query(`UPDATE users SET login = ? WHERE login = ?;`, [req.body.new_login, req.session.user], (err2, rows2, fields2) => {
@@ -18,7 +18,7 @@ router.post('/change_login', (req, res) => {
 });
 
 router.post('/change_password', (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   const pass = req.body.new_pass;
   const pass_hashed = bcrypt.hashSync(pass);
   connection.query(`UPDATE users SET haslo = ? WHERE login = ?;`, [pass_hashed, req.session.user], (err2, rows2, fields2) => {
@@ -27,7 +27,7 @@ router.post('/change_password', (req, res) => {
 });
 
 router.post('/change_visibility', (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   let status = req.body.change_to == 'private' ? 1 : 0;
   connection.query(`UPDATE users SET private = ? WHERE login = ?`, [status, req.session.user], (err, rows, fields) => {
     res.json('done');
@@ -84,7 +84,7 @@ router.post('/signout', (req, res) => {
 });
 
 router.post('/delete_account', (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   connection.query(`DELETE FROM users WHERE login = ?`, [req.session.user], (err, rows, fields) => {
     req.session.destroy();
     res.json('done');

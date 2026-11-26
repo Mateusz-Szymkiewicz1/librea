@@ -1,5 +1,5 @@
 const express = require('express');
-const { connection, queryAsync } = require('./shared.cjs');
+const { connection, queryAsync, requireAuthentication } = require('./shared.cjs');
 const { recomputeNeighbours } = require('../neighbourService.cjs');
 
 const router = express.Router();
@@ -9,8 +9,8 @@ const MIN_POPULAR_RATING = 7;
 const RECOMMENDATION_LIMIT = 10;
 
 router.get('/neighbours', async (req, res) => {
-  if (!req.session.user) {
-    return res.status(401).json({ error: 'Authentication required.' });
+  if (!requireAuthentication(req, res, { message: 'Please sign in to view your neighbours.' })) {
+    return;
   }
 
   try {
@@ -132,8 +132,8 @@ router.get('/recommendations', async (req, res) => {
 });
 
 router.post('/neighbours/recompute', async (req, res) => {
-  if (!req.session.user) {
-    return res.status(401).json({ error: 'Authentication required.' });
+  if (!requireAuthentication(req, res, { message: 'Please sign in to recompute your neighbours.' })) {
+    return;
   }
 
   try {

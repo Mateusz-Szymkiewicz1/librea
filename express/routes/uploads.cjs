@@ -1,12 +1,12 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const { connection, saveBase64Images, uploads } = require('./shared.cjs');
+const { connection, requireAuthentication, saveBase64Images, uploads } = require('./shared.cjs');
 
 const router = express.Router();
 
 router.post('/deleteProf', (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   fs.unlink('../public/user_uploads/profs/' + req.body.img, (err) => {
     if (err) console.log('Was unable to delete the file');
   });
@@ -16,14 +16,14 @@ router.post('/deleteProf', (req, res) => {
 });
 
 router.post('/setProf', uploads.profs_upload.single('img'), (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   connection.query(`UPDATE users SET prof = ? WHERE login = ?`, [req.file.filename, req.body.login], (err, rows, fields) => {
     res.json('done');
   });
 });
 
 router.post('/add_book', uploads.covers_upload.single('img'), (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   if (!req.file) {
     req.file = { filename: '' };
   }
@@ -33,7 +33,7 @@ router.post('/add_book', uploads.covers_upload.single('img'), (req, res) => {
 });
 
 router.post('/submit_blog_post', uploads.blog_upload.single('img'), (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   let filename = '';
   req.body.text = saveBase64Images(req.body.text);
   if (req.file) {
@@ -45,7 +45,7 @@ router.post('/submit_blog_post', uploads.blog_upload.single('img'), (req, res) =
 });
 
 router.post('/edit_blog_post', uploads.blog_upload.single('img'), (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   const imgRegex = /<img[^>]+src=["']([^"']+)["']/g;
   let match;
   while ((match = imgRegex.exec(req.body.oldtext)) !== null) {
@@ -79,7 +79,7 @@ router.post('/edit_blog_post', uploads.blog_upload.single('img'), (req, res) => 
 });
 
 router.post('/add_author', uploads.waiting_authors_upload.single('img'), (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   if (!req.file) {
     req.file = { filename: '' };
   }
@@ -89,7 +89,7 @@ router.post('/add_author', uploads.waiting_authors_upload.single('img'), (req, r
 });
 
 router.post('/edit_submission', uploads.covers_upload.single('img'), (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   if (req.file || req.body.delete_cover == 'true') {
     fs.unlink('../public/user_uploads/covers/' + req.body.old_cover, (err) => {
       if (err) console.log('Was unable to delete the file');
@@ -107,7 +107,7 @@ router.post('/edit_submission', uploads.covers_upload.single('img'), (req, res) 
 });
 
 router.post('/edit_author_submission', uploads.waiting_authors_upload.single('img'), (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   if (req.file || req.body.delete_photo == 'true') {
     fs.unlink('../public/user_uploads/authors/' + req.body.old_photo, (err) => {
       if (err) console.log('Was unable to delete the file');
@@ -125,7 +125,7 @@ router.post('/edit_author_submission', uploads.waiting_authors_upload.single('im
 });
 
 router.post('/edit_book', uploads.books_upload.single('img'), (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   if (req.file || req.body.delete_cover == 'true') {
     fs.unlink('../public/uploads/' + req.body.old_cover, (err) => {
       if (err) console.log('Was unable to delete the file');
@@ -143,7 +143,7 @@ router.post('/edit_book', uploads.books_upload.single('img'), (req, res) => {
 });
 
 router.post('/edit_author', uploads.authors_upload.single('img'), (req, res) => {
-  if (!req.session.user) return;
+  if (!requireAuthentication(req, res)) return;
   if (req.file || req.body.delete_photo == 'true') {
     fs.unlink('../public/uploads/authors/' + req.body.old_photo, (err) => {
       if (err) console.log('Was unable to delete the file');
