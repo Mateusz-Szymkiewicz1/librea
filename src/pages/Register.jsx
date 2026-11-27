@@ -55,13 +55,22 @@ function Register(props) {
         pass: pass,
         email: email
       }),
-    }).then(res => res.json()).then(res => {
+    }).then(async response => {
+      const res = await response.json()
+      if (!response.ok) {
+        throw new Error(res.error || "Failed to create account.")
+      }
+      return res
+    }).then(res => {
       if(res.text){
         props.setToast({type:"error", text: res.text})
       }else{
         props.setToast({type:"msg", text: "Success! Now log in!", stay: true})
         navigate("/login")
       }
+    }).catch(error => {
+      console.error("Failed to register:", error)
+      props.setToast({type:"error", text: error.message})
     })
   }
   const togglePassword = (e) => {

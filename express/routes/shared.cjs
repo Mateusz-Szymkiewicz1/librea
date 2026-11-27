@@ -35,6 +35,42 @@ function requireAuthentication(req, res, feedback = {}) {
   return false;
 }
 
+function ensureReadCollection(user) {
+  return queryAsync(
+    connection,
+    `INSERT INTO collections (\`user\`, \`name\`, \`books\`, \`description\`, \`private\`)
+     SELECT ?, 'Read', '[]', 'Books you have read.', 0
+     WHERE NOT EXISTS (
+       SELECT 1 FROM collections
+       WHERE \`user\` = ? AND LOWER(\`name\`) = 'read'
+     )`,
+    [user, user]
+  );
+}
+
+async function addRatedBookToReadCollection(user, bookId) {
+  await ensureReadCollection(user);
+  const rows = await queryAsync(
+    connection,
+    `SELECT id FROM collections
+     WHERE \`user\` = ? AND LOWER(\`name\`) = 'read'
+     ORDER BY id ASC LIMIT 1`,
+    [user]
+  );
+  if (rows.length === 0) {
+    throw new Error('The Read collection could not be found after initialization.');
+  }
+
+  await queryAsync(
+    connection,
+    `UPDATE collections
+     SET books = JSON_ARRAY_APPEND(books, '$', JSON_OBJECT('id', CAST(? AS UNSIGNED)))
+     WHERE id = ?
+       AND NOT JSON_CONTAINS(books, JSON_OBJECT('id', CAST(? AS UNSIGNED)))`,
+    [bookId, rows[0].id, bookId]
+  );
+}
+
 function like_notification(user_session, type, user, id) {
   if (user_session == user) return;
   let text = `${user_session} has liked your ${type}.`;
@@ -96,6 +132,8 @@ module.exports = {
   connectionConfig,
   queryAsync,
   requireAuthentication,
+  ensureReadCollection,
+  addRatedBookToReadCollection,
   like_notification,
   unlike_notification,
   saveBase64Images,

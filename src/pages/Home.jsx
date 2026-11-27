@@ -14,6 +14,8 @@ function Home() {
   const [recentreviews, setRecentreviews] = useState([])
   const [loading, setLoading] = useState(true)
   const [popular, setPopular] = useState([])
+  const [recommendations, setRecommendations] = useState([])
+  const [recommendationSource, setRecommendationSource] = useState()
   const [posts, setPosts] = useState([])
   const [newlyAdded, setNewlyAdded] = useState([])
 
@@ -37,6 +39,21 @@ function Home() {
     })
     fetch("http://localhost:3000/new_books").then(res => res.json()).then(res => {
       setNewlyAdded([...res])
+    })
+    fetch("http://localhost:3000/recommendations", {
+      credentials: 'include',
+    }).then(async response => {
+      const result = await response.json()
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to fetch book recommendations.")
+      }
+      if (!Array.isArray(result.books)) {
+        throw new Error("The book recommendations response was invalid.")
+      }
+      setRecommendations(result.books)
+      setRecommendationSource(result.source)
+    }).catch(error => {
+      console.error("Failed to fetch book recommendations:", error)
     })
     fetch("http://localhost:3000/login", {
       credentials: 'include',
@@ -156,6 +173,17 @@ function Home() {
       { user &&
         <>
           <h1 className="text-slate-200 font-semibold text-2xl ml-5 mt-10">Welcome back, {user.login}</h1>
+          {recommendationSource === 'neighbours' && recommendations.length > 0 &&
+            <section className='mx-3 sm:mx-5 mt-10'>
+              <p className='text-slate-200 font-semibold text-2xl'>Recommended for you</p>
+              <p className='text-slate-300 text-lg mt-2'>Books we thought you might enjoy</p>
+              <div className='flex flex-wrap gap-5 my-3 mb-10'>
+                {recommendations.map(book =>
+                  <BookCard book={book} key={book.id}></BookCard>
+                )}
+              </div>
+            </section>
+          }
           {user.collections.length == 0 &&
             <>
               <p className='text-neutral-400 text-xl ml-5 mt-2'>You haven't created a single collection yet!</p>

@@ -55,6 +55,22 @@ router.post('/delete_report', (req, res) => {
 
 router.post('/admin_delete', (req, res) => {
   if (!requireAuthentication(req, res)) return;
+  if (req.body.type === 'collection') {
+    return connection.query(
+      `DELETE FROM collections WHERE id = ? AND LOWER(name) <> 'read'`,
+      [req.body.id],
+      (err, rows) => {
+        if (err) {
+          console.error('Failed to delete collection:', err);
+          return res.status(500).json({ error: 'Failed to delete collection.' });
+        }
+        if (rows.affectedRows === 0) {
+          return res.status(403).json({ error: 'The Read collection cannot be deleted.' });
+        }
+        return res.json('done');
+      }
+    );
+  }
   connection.query(`DELETE FROM ${req.body.type}s WHERE id = ?`, [req.body.id], (err, rows, fields) => {
     res.json('done');
   });

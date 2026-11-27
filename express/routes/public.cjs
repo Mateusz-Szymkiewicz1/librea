@@ -66,6 +66,8 @@ router.get('/book/:id', (req, res) => {
 
 router.get('/popular_books', async (req, res) => {
   try {
+    const tag = req.query.tag;
+    const tagFilter = tag ? 'WHERE JSON_CONTAINS(books.tagi, JSON_QUOTE(?))' : '';
     const rows = await queryAsync(
       connection,
       `SELECT books.*,
@@ -75,10 +77,12 @@ router.get('/popular_books', async (req, res) => {
        LEFT JOIN ratings
          ON ratings.book = books.id
         AND ratings.rated_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MONTH)
+       ${tagFilter}
        GROUP BY books.id
        HAVING ilosc_ocen > 0
        ORDER BY ilosc_ocen DESC
-       LIMIT 10`
+       LIMIT 10`,
+      tag ? [tag] : []
     );
     return res.json(rows);
   } catch (error) {

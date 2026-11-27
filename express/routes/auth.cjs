@@ -1,6 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { connection, requireAuthentication } = require('./shared.cjs');
+const { connection, ensureReadCollection, requireAuthentication } = require('./shared.cjs');
 
 const router = express.Router();
 
@@ -53,7 +53,16 @@ router.post('/register', (req, res) => {
         const pass = req.body.pass;
         const pass_hashed = bcrypt.hashSync(pass);
         connection.query(`INSERT INTO users(login,haslo,email,prof) VALUES (?,?,?,'');`, [req.body.login, pass_hashed, req.body.email], (err, rows, fields) => {
-          res.json('done');
+          if (err) {
+            console.error('Failed to create account:', err);
+            return res.status(500).json({ error: 'Failed to create account.' });
+          }
+          ensureReadCollection(req.body.login).then(() => {
+            res.json('done');
+          }).catch(collectionError => {
+            console.error('Account created, but failed to create its Read collection:', collectionError);
+            res.status(500).json({ error: 'Account created, but failed to initialize its Read collection.' });
+          });
         });
       });
     });

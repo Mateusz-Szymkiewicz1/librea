@@ -141,6 +141,27 @@ WHERE NOT EXISTS (
   WHERE u.`login` = s.`login` OR u.`email` = s.`email`
 );
 
+-- Give each seeded demo user the built-in empty Read collection.
+INSERT INTO `collections` (`user`, `name`, `books`, `description`, `private`)
+SELECT u.`login`, 'Read', '[]', 'Books you have read.', 0
+FROM `users` AS u
+WHERE u.`email` IN (
+  'reader@seed.librea.invalid',
+  'reader02@seed.librea.invalid',
+  'reader03@seed.librea.invalid',
+  'reader04@seed.librea.invalid',
+  'reader05@seed.librea.invalid',
+  'reader06@seed.librea.invalid',
+  'reader07@seed.librea.invalid',
+  'reader08@seed.librea.invalid',
+  'reader09@seed.librea.invalid',
+  'reader10@seed.librea.invalid'
+)
+AND NOT EXISTS (
+  SELECT 1 FROM `collections` AS c
+  WHERE c.`user` = u.`login` AND LOWER(c.`name`) = 'read'
+);
+
 -- One hundred ratings give every demo reader six shared books, plus four
 -- group-specific niche books to make the popularity weighting visible.
 INSERT INTO `ratings` (`user`, `book`, `rating`)

@@ -127,7 +127,7 @@ function Collection(props) {
     ev.preventDefault()
     ev.stopPropagation();
     ev.nativeEvent.stopImmediatePropagation()
-    if(collection.books.length < 2){
+    if(collection.name.toLowerCase() !== "read" && collection.books.length < 2){
       props.setToast({type: "error", text: "You can't have an empty collection!"})
       return;
     }
@@ -164,6 +164,10 @@ function Collection(props) {
   const editInfo = async () => {
     if(editName.length < 1){
       props.setToast({type: "error", text: "New collection's name is required!"})
+      return;
+    }
+    if(editName.trim().toLowerCase() === "read" && collection.name.toLowerCase() !== "read"){
+      props.setToast({type: "error", text: "The Read collection name is reserved!"})
       return;
     }
     if (document.querySelector(".decision")) document.querySelector('.decision').remove()
@@ -225,22 +229,36 @@ function Collection(props) {
       setAutofill([])
     })
   }, [])
-  const addBook = (book) => {
-    let new_books = []
-    collection.books.forEach(el => {
-      new_books.push({id: el.id})
-    })
-    fetch("http://localhost:3000/collection_delete_book", {
-      credentials: 'include',
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        books: new_books,
-        collection: collection.id
-      }),
-    })
+  const addBook = async (book) => {
+    try {
+      const response = await fetch("http://localhost:3000/collection_add_book", {
+        credentials: 'include',
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          collection: collection.id,
+          book: book.id
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to add book to collection.")
+      }
+      if (result.added) {
+        setCollection(previous => ({
+          ...previous,
+          books: [...previous.books, book]
+        }))
+        props.setToast({type:"msg", text: "Added a book to the list!"})
+      } else {
+        props.setToast({type:"error", text: "This book is already on the list!"})
+      }
+    } catch (error) {
+      console.error("Failed to add book to collection:", error)
+      props.setToast({type:"error", text: error.message})
+    }
   }
   var throttleTimer;
   const throttle = (callback, time) => {
@@ -292,9 +310,12 @@ function Collection(props) {
       <>
         <div className="px-5 mt-10">
           <h1 className="text-slate-200 text-3xl flex justify-between"><span>{collection.name}
-            {user && user.login == collection.user &&
+              {user && user.login == collection.user &&
               <>
-              <i className="fa fa-pencil ml-2 text-amber-500 cursor-pointer text-2xl" onClick={showEdit}></i><i className="fa fa-trash ml-2 text-red-600 cursor-pointer text-2xl" onClick={deleteCollection}></i>
+              <i className="fa fa-pencil ml-2 text-amber-500 cursor-pointer text-2xl" onClick={showEdit}></i>
+              {collection.name.toLowerCase() !== "read" &&
+                <i className="fa fa-trash ml-2 text-red-600 cursor-pointer text-2xl" onClick={deleteCollection}></i>
+              }
               </>
             }
             </span><div>
@@ -372,6 +393,9 @@ function Collection(props) {
               </NavLink>
             )
           })}
+          {collection.books.length === 0 &&
+            <p className="text-neutral-300 text-lg mt-4">No books in this collection yet.</p>
+          }
           </div>
         </div>
         <div className="edit z-50 hidden fixed top-0 bottom-0 right-0 left-0 bg-neutral-800 flex justify-center items-center" style={{background: "rgba(50,50,50,0.9)"}}>
@@ -380,7 +404,7 @@ function Collection(props) {
             <h1 className="text-xl font-semibold">Edit info</h1>
             <i className="fa fa-close mr-1 text-xl cursor-pointer" onClick={closeEdit}></i>
           </div>
-          <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className="mt-4 outline-none text-lg border text-sm rounded-lg block sm:w-96 w-64 p-2.5 bg-neutral-600 border-neutral-500 placeholder-gray-400 text-white" placeholder="Name" maxLength={200}/>
+          <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} readOnly={collection.name.toLowerCase() === "read"} className="mt-4 outline-none text-lg border text-sm rounded-lg block sm:w-96 w-64 p-2.5 bg-neutral-600 border-neutral-500 placeholder-gray-400 text-white" placeholder="Name" maxLength={200}/>
         <input type="text" value={editDesc}  onChange={(e) => setEditDesc(e.target.value)} className="mt-4 outline-none text-lg border text-sm rounded-lg block w-full p-2.5 bg-neutral-600 border-neutral-500 placeholder-gray-400 text-white" placeholder="Description" maxLength={1000}/>
          <div className="flex items-center my-4">
             <input checked={editPrivate} onChange={() => setEditPrivate(prev => !prev)} id="default-checkbox" type="checkbox" value="" className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded-sm dark:bg-gray-700 dark:border-gray-600"></input>
@@ -403,10 +427,7 @@ function Collection(props) {
                   <span key={el.id} onClick={(e) => {
                     closeAdd();
                     if(!collection.books.find(x => x.id == el.id)){
-                      collection.books.push(el)
-                      setCollection(structuredClone(collection))
-                      props.setToast({type:"msg", text: "Added a book to the list!"})
-                      addBook({id: el.id})
+                      addBook(el)
                     }else{
                       props.setToast({type:"error", text: "This book is already on the list!"})
                     }

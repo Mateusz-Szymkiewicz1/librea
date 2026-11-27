@@ -1,7 +1,14 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const { connection, like_notification, unlike_notification, requireAuthentication } = require('./shared.cjs');
+const {
+  connection,
+  queryAsync,
+  addRatedBookToReadCollection,
+  like_notification,
+  unlike_notification,
+  requireAuthentication
+} = require('./shared.cjs');
 const { recomputeNeighbours } = require('../neighbourService.cjs');
 
 const router = express.Router();
@@ -29,18 +36,27 @@ router.post('/rate', (req, res) => {
         return res.status(500).json({ ratingSaved: false, error: 'Failed to save rating.' });
       }
 
-      recomputeNeighbours(user).then(result => {
+      let readCollectionUpdated = false;
+      addRatedBookToReadCollection(user, req.body.book).then(() => {
+        readCollectionUpdated = true;
+        return recomputeNeighbours(user);
+      }).then(result => {
         res.json({
           ratingSaved: true,
+          readCollectionUpdated: true,
           neighboursRecomputed: true,
           neighbourCount: result.neighbours.length
         });
-      }).catch(computeError => {
-        console.error('Rating saved, but neighbour recomputation failed:', computeError);
+      }).catch(error => {
+        const message = readCollectionUpdated
+          ? 'Rating and Read collection were updated, but neighbour recomputation failed.'
+          : 'Rating was saved, but the Read collection could not be updated.';
+        console.error(message, error);
         res.status(500).json({
           ratingSaved: true,
+          readCollectionUpdated,
           neighboursRecomputed: false,
-          error: 'Rating was saved, but neighbour recomputation failed.'
+          error: message
         });
       });
     });
@@ -170,6 +186,9 @@ router.post('/delete_quote', (req, res) => {
 
 router.post('/new_collection', (req, res) => {
   if (!requireAuthentication(req, res)) return;
+  if (typeof req.body.name === 'string' && req.body.name.trim().toLowerCase() === 'read') {
+    return res.status(400).json({ error: 'The Read collection name is reserved.' });
+  }
   connection.query(`INSERT INTO collections (user,name,books,description,private) VALUES ('${req.session.user}',?,?,?,?);`, [req.body.name, req.body.books, req.body.desc, req.body.private], (err, rows, fields) => {
     res.json('done');
   });
@@ -251,35 +270,107 @@ router.post('/quote_unlike', (req, res) => {
 
 router.post('/collection_delete', (req, res) => {
   if (!requireAuthentication(req, res)) return;
-  connection.query(`DELETE FROM collections WHERE id = ?`, [req.body.id], (err, rows, fields) => {
-    res.json('done');
-  });
+  connection.query(
+    `DELETE FROM collections
+     WHERE id = ? AND \`user\` = ? AND LOWER(\`name\`) <> 'read'`,
+    [req.body.id, req.session.user],
+    (err, rows, fields) => {
+      if (err) {
+        console.error('Failed to delete collection:', err);
+        return res.status(500).json({ error: 'Failed to delete collection.' });
+      }
+      if (rows.affectedRows === 0) {
+        return res.status(403).json({ error: 'The Read collection cannot be deleted.' });
+      }
+      return res.json('done');
+    }
+  );
 });
 
 router.post('/collection_delete_book', (req, res) => {
   if (!requireAuthentication(req, res)) return;
-  connection.query(`UPDATE collections SET books = ? WHERE id = ?;`, [JSON.stringify(req.body.books), req.body.collection], (err, rows, fields) => {
-    res.json('done');
-  });
+  connection.query(
+    `UPDATE collections SET books = ? WHERE id = ? AND \`user\` = ?`,
+    [JSON.stringify(req.body.books), req.body.collection, req.session.user],
+    (err, rows, fields) => {
+      if (err) {
+        console.error('Failed to update collection books:', err);
+        return res.status(500).json({ error: 'Failed to update collection books.' });
+      }
+      if (rows.affectedRows === 0) {
+        return res.status(404).json({ error: 'Collection not found.' });
+      }
+      return res.json('done');
+    }
+  );
 });
 
-router.post('/collection_add_book', (req, res) => {
+router.post('/collection_add_book', async (req, res) => {
   if (!requireAuthentication(req, res)) return;
-  let books = [];
-  connection.query(`SELECT books FROM collections WHERE id = ?`, [req.body.collection], (err, rows, fields) => {
-    books = [...JSON.parse(rows[0].books)];
-    books.push({ id: parseInt(req.body.book) });
-    connection.query(`UPDATE collections SET books = ? WHERE id = ?;`, [JSON.stringify(books), req.body.collection], (err, rows, fields) => {
-      res.json('done');
-    });
-  });
+  const bookId = Number(req.body.book);
+  if (!Number.isInteger(bookId) || bookId < 1) {
+    return res.status(400).json({ error: 'A valid book ID is required.' });
+  }
+
+  try {
+    const rows = await queryAsync(
+      connection,
+      'SELECT id FROM collections WHERE id = ? AND `user` = ?',
+      [req.body.collection, req.session.user]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Collection not found.' });
+    }
+
+    const update = await queryAsync(
+      connection,
+      `UPDATE collections
+       SET books = JSON_ARRAY_APPEND(books, '$', JSON_OBJECT('id', CAST(? AS UNSIGNED)))
+       WHERE id = ? AND \`user\` = ?
+         AND NOT JSON_CONTAINS(books, JSON_OBJECT('id', CAST(? AS UNSIGNED)))`,
+      [bookId, req.body.collection, req.session.user, bookId]
+    );
+    return res.json({ added: update.affectedRows > 0 });
+  } catch (error) {
+    console.error('Failed to add book to collection:', error);
+    return res.status(500).json({ error: 'Failed to add book to collection.' });
+  }
 });
 
 router.post('/collection_edit_info', (req, res) => {
   if (!requireAuthentication(req, res)) return;
-  connection.query(`UPDATE collections SET name = ?, description = ?, private = ? WHERE id = ?;`, [req.body.name, req.body.desc, req.body.private, req.body.collection], (err, rows, fields) => {
-    res.json('done');
-  });
+  connection.query(
+    'SELECT name FROM collections WHERE id = ? AND `user` = ?',
+    [req.body.collection, req.session.user],
+    (lookupError, rows) => {
+      if (lookupError) {
+        console.error('Failed to read collection before editing:', lookupError);
+        return res.status(500).json({ error: 'Failed to edit collection.' });
+      }
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Collection not found.' });
+      }
+      if (typeof req.body.name === 'string' && req.body.name.trim().toLowerCase() === 'read'
+        && rows[0].name.toLowerCase() !== 'read') {
+        return res.status(400).json({ error: 'The Read collection name is reserved.' });
+      }
+      if (rows[0].name.toLowerCase() === 'read' && req.body.name !== rows[0].name) {
+        return res.status(403).json({ error: 'The Read collection cannot be renamed.' });
+      }
+
+      connection.query(
+        'UPDATE collections SET name = ?, description = ?, private = ? WHERE id = ? AND `user` = ?',
+        [req.body.name, req.body.desc, req.body.private, req.body.collection, req.session.user],
+        updateError => {
+          if (updateError) {
+            console.error('Failed to edit collection:', updateError);
+            return res.status(500).json({ error: 'Failed to edit collection.' });
+          }
+          return res.json('done');
+        }
+      );
+    }
+  );
 });
 
 router.post('/collection_like', (req, res) => {

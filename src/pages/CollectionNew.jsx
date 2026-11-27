@@ -53,6 +53,10 @@ function CollectionNew(props) {
       props.setToast({type: "error", text: "Collection's title is required!"})
       return;
     }
+    if(name.trim().toLowerCase() === "read"){
+      props.setToast({type: "error", text: "The Read collection name is reserved!"})
+      return;
+    }
     if(books.length < 1){
       props.setToast({type: "error", text: "You need to add at least one book!"})
       return;

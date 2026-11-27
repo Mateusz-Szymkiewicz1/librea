@@ -8,11 +8,9 @@ function Explore() {
   document.title = `Explore | Librea`
   const [user, setUser] = useState()
   const [loading, setLoading] = useState()
-  const [popular, setPopular] = useState([])
+  const [popularByTag, setPopularByTag] = useState([])
   const [newlyAdded, setNewlyAdded] = useState([])
   const [posts, setPosts] = useState([])
-  const [recommendations, setRecommendations] = useState([])
-  const [recommendationSource, setRecommendationSource] = useState('popular')
 
   const [sliderRef, slider] = useKeenSlider({
     slides: { perView: 1, spacing: 20 },
@@ -47,29 +45,49 @@ function Explore() {
         })
       }
     })
-    fetch("http://localhost:3000/popular_books").then(res => res.json()).then(res => {
-      setPopular([...res])
+    fetch("http://localhost:3000/tags").then(async response => {
+      if (!response.ok) {
+        throw new Error("Failed to fetch book tags.")
+      }
+      const result = await response.json()
+      const tags = JSON.parse(result.tags)
+      if (!Array.isArray(tags)) {
+        throw new Error("The book tags response was invalid.")
+      }
+
+      const shuffledTags = [...tags]
+      for (let index = shuffledTags.length - 1; index > 0; index--) {
+        const randomIndex = Math.floor(Math.random() * (index + 1))
+        const currentTag = shuffledTags[index]
+        shuffledTags[index] = shuffledTags[randomIndex]
+        shuffledTags[randomIndex] = currentTag
+      }
+
+      const tagsWithBooks = []
+      for (const tag of shuffledTags) {
+        if (tagsWithBooks.length === 2) {
+          break
+        }
+        const tagResponse = await fetch(`http://localhost:3000/popular_books?tag=${encodeURIComponent(tag)}`)
+        const books = await tagResponse.json()
+        if (!tagResponse.ok || !Array.isArray(books)) {
+          throw new Error(`Failed to fetch popular books for the "${tag}" tag.`)
+        }
+        if (books.length > 0) {
+          tagsWithBooks.push({ tag, books })
+        }
+      }
+      return tagsWithBooks
+    }).then(results => {
+      setPopularByTag(results.filter(result => result.books.length > 0))
+    }).catch(error => {
+      console.error("Failed to fetch popular books by tag:", error)
     })
     fetch("http://localhost:3000/recent_posts").then(res => res.json()).then(res => {
       setPosts([...res])
     })
     fetch("http://localhost:3000/new_books").then(res => res.json()).then(res => {
       setNewlyAdded([...res])
-    })
-    fetch("http://localhost:3000/recommendations", {
-      credentials: 'include',
-    }).then(async response => {
-      const result = await response.json()
-      if (!response.ok) {
-        throw new Error(result.error || "Failed to fetch book recommendations.")
-      }
-      if (!Array.isArray(result.books)) {
-        throw new Error("The book recommendations response was invalid.")
-      }
-      setRecommendations(result.books)
-      setRecommendationSource(result.source)
-    }).catch(error => {
-      console.error("Failed to fetch book recommendations:", error)
     })
   }, [])
   return (
@@ -78,34 +96,17 @@ function Explore() {
       <>
           <div className="mx-5 mt-10">
           <h1 className="text-3xl"><i className="fa fa-binoculars mr-3 text-blue-500"></i>Explore</h1>
-          {recommendations.length > 0 &&
-            <>
-              <p className='text-slate-200 font-semibold text-2xl mt-16'>
-                {recommendationSource === 'neighbours' ? 'Recommended' : 'Popular and well-rated'}
-              </p>
-              <p className='text-slate-300 text-lg mt-2'>
-                {recommendationSource === 'neighbours'
-                  ? "Books we thought you might enjoy"
-                  : 'Well-rated, popular'}
-              </p>
+          {popularByTag.map(({ tag, books }) =>
+            <section key={tag}>
+              <p className='text-slate-200 font-semibold text-2xl mt-16'>Popular recently in {tag}</p>
+              <p className='text-slate-300 text-lg mt-2'>Books getting attention in this category</p>
               <div className='flex flex-wrap gap-5 my-3 mb-20'>
-                {recommendations.map(book =>
+                {books.map(book =>
                   <BookCard book={book} key={book.id}></BookCard>
                 )}
               </div>
-            </>
-          }
-          {popular.length > 0 &&
-            <>
-              <p className='text-slate-200 font-semibold text-2xl mt-16'>Popular recently</p>
-              <p className='text-slate-300 text-lg mt-2'>These ones have been popping off 🔥🔥🔥</p>
-              <div className='flex flex-wrap gap-5 my-3 mb-20'>
-                {popular.map((el,i) => 
-                  <BookCard book={el} key={el.id}></BookCard>
-                )}
-              </div>
-            </>
-          }
+            </section>
+          )}
           </div>
           <div className='bg-neutral-700 p-5 shadow-lg'>
           <p className='text-slate-200 font-semibold text-2xl'>New blog posts</p>
